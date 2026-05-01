@@ -1,0 +1,1255 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>生存世界 - Voxel Craft</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{overflow:hidden;background:#000;font-family:'Segoe UI',sans-serif;cursor:default;user-select:none}
+canvas{display:block}
+
+/* 开始界面 */
+#startScreen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:linear-gradient(135deg,#1a1a2e,#16213e,#0f3460);z-index:100}
+#startScreen h1{font-size:48px;color:#fff;text-shadow:0 0 30px rgba(78,204,163,.5);margin-bottom:10px}
+#startScreen .subtitle{color:#8a8a9a;font-size:16px;margin-bottom:30px}
+#startScreen .version{color:#555;font-size:12px;margin-top:30px}
+#startBtn{padding:15px 50px;font-size:20px;background:#4ecca3;color:#1a1a2e;border:none;border-radius:8px;cursor:pointer;font-weight:bold;transition:all .3s}
+#startBtn:hover{background:#6eeec5;transform:scale(1.05);box-shadow:0 0 30px rgba(78,204,163,.4)}
+.controls-info{color:#6a6a7a;font-size:13px;margin-top:20px;text-align:center;line-height:1.8}
+
+/* HUD */
+#hud{position:fixed;inset:0;pointer-events:none;display:none;z-index:10}
+
+/* 十字准星 */
+#crosshair{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:20px;height:20px}
+#crosshair::before,#crosshair::after{content:'';position:absolute;background:#fff}
+#crosshair::before{width:2px;height:20px;left:9px;top:0}
+#crosshair::after{width:20px;height:2px;top:9px;left:0}
+
+/* 血量 & 饥饿值 */
+#stats{position:absolute;bottom:80px;left:50%;transform:translateX(-50%);display:flex;gap:30px;align-items:center}
+.stat-group{display:flex;flex-direction:column;align-items:center;gap:3px}
+.stat-label{color:#aaa;font-size:11px;text-shadow:1px 1px 2px #000}
+.stat-bar{width:120px;height:8px;background:rgba(0,0,0,.6);border-radius:4px;overflow:hidden;border:1px solid rgba(255,255,255,.15)}
+.stat-fill{height:100%;border-radius:4px;transition:width .3s}
+#healthFill{background:linear-gradient(90deg,#e74c3c,#ff6b6b)}
+#hungerFill{background:linear-gradient(90deg,#e67e22,#f39c12)}
+
+/* 工具栏 */
+#hotbar{position:absolute;bottom:20px;left:50%;transform:translateX(-50%);display:flex;gap:3px;background:rgba(0,0,0,.7);padding:5px 8px;border-radius:8px;border:2px solid rgba(255,255,255,.1)}
+.hotbar-slot{width:50px;height:50px;border:2px solid rgba(255,255,255,.15);border-radius:5px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:10px;color:#ccc;transition:all .15s;position:relative}
+.hotbar-slot .block-preview{width:28px;height:28px;border-radius:3px;margin-bottom:2px}
+.hotbar-slot .slot-num{position:absolute;top:2px;left:5px;font-size:10px;color:rgba(255,255,255,.4)}
+.hotbar-slot.active{border-color:#fff;background:rgba(255,255,255,.15);box-shadow:0 0 15px rgba(255,255,255,.2);transform:translateY(-5px)}
+
+/* 提示文字 */
+#infoText{position:absolute;top:30px;left:50%;transform:translateX(-50%);color:#fff;font-size:14px;text-shadow:1px 1px 3px #000;background:rgba(0,0,0,.5);padding:8px 20px;border-radius:20px;opacity:0;transition:opacity .3s}
+
+/* 死亡界面 */
+#deathScreen{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;background:rgba(139,0,0,.8);z-index:50}
+#deathScreen h2{color:#fff;font-size:48px;text-shadow:0 0 20px #f00;margin-bottom:10px}
+#deathScreen p{color:rgba(255,255,255,.7);margin-bottom:20px}
+#respawnBtn{padding:12px 40px;font-size:18px;background:#e74c3c;color:#fff;border:none;border-radius:8px;cursor:pointer;pointer-events:auto;transition:all .3s}
+#respawnBtn:hover{background:#ff6b6b;transform:scale(1.05)}
+
+/* Block selector hint on hover */
+#blockHighlight{position:fixed;pointer-events:none;border:2px solid rgba(255,255,255,.6);background:rgba(255,255,255,.1);border-radius:2px;display:none;z-index:5}
+
+@media(max-width:600px){
+  #startScreen h1{font-size:28px}
+  #startBtn{padding:12px 30px;font-size:16px}
+  .stat-bar{width:80px}
+  .hotbar-slot{width:40px;height:40px}
+  .hotbar-slot .block-preview{width:22px;height:22px}
+}
+</style>
+</head>
+<body>
+
+<!-- 开始界面 -->
+<div id="startScreen">
+  <h1>⛏️ 生存世界</h1>
+  <p class="subtitle">与 Minecraft 相似的自由生存沙盒游戏</p>
+  <button id="startBtn">开始游戏</button>
+  <div class="controls-info">
+    <strong>操作说明</strong><br>
+    WASD 移动 &nbsp;|&nbsp; 空格 跳跃 &nbsp;|&nbsp; Shift 下蹲<br>
+    鼠标 环顾 &nbsp;|&nbsp; 左键 破坏方块 &nbsp;|&nbsp; 右键 放置方块<br>
+    数字键 1-7 / 滚轮 切换物品 &nbsp;|&nbsp; ESC 暂停
+  </div>
+  <p class="version">龙虾3号-小灵同学 🦞 v1.0</p>
+</div>
+
+<!-- 死亡界面 -->
+<div id="deathScreen">
+  <h2>💀 你死了</h2>
+  <p>黑暗吞噬了你...</p>
+  <button id="respawnBtn">重生</button>
+</div>
+
+<!-- HUD -->
+<div id="hud">
+  <div id="crosshair"></div>
+  <div id="infoText"></div>
+
+  <div id="stats">
+    <div class="stat-group">
+      <span class="stat-label">❤️ 生命</span>
+      <div class="stat-bar"><div id="healthFill" class="stat-fill" style="width:100%"></div></div>
+    </div>
+    <div class="stat-group">
+      <span class="stat-label">🍖 饥饿</span>
+      <div class="stat-bar"><div id="hungerFill" class="stat-fill" style="width:100%"></div></div>
+    </div>
+  </div>
+
+  <div id="hotbar"></div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.163.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.163.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
+
+// ============ 配置 ============
+const WORLD_X = 48;
+const WORLD_Y = 32;
+const WORLD_Z = 48;
+const WATER_LEVEL = 5;
+const CHUNK_SIZE = 16;
+const BLOCK_SIZE = 1;
+const REACH = 5;
+
+// ============ 方块类型 ============
+const B = {
+  AIR: 0, GRASS: 1, DIRT: 2, STONE: 3, WOOD: 4,
+  LEAVES: 5, PLANKS: 6, SAND: 7, WATER: 8, COBBLESTONE: 9,
+  BRICK: 10, GOLD: 11, SNOW: 12
+};
+
+const BLOCK_COLORS = {
+  [B.AIR]: null,
+  [B.GRASS]: { top: [0.29, 0.73, 0.24], bottom: [0.55, 0.35, 0.15], side: [0.35, 0.55, 0.18] },
+  [B.DIRT]: { top: [0.55, 0.35, 0.15], bottom: [0.45, 0.30, 0.12], side: [0.55, 0.35, 0.15] },
+  [B.STONE]: { top: [0.5, 0.5, 0.5], bottom: [0.4, 0.4, 0.4], side: [0.5, 0.5, 0.5] },
+  [B.WOOD]: { top: [0.6, 0.45, 0.25], bottom: [0.6, 0.45, 0.25], side: [0.45, 0.3, 0.15] },
+  [B.LEAVES]: { top: [0.15, 0.5, 0.15], bottom: [0.1, 0.4, 0.1], side: [0.12, 0.45, 0.12] },
+  [B.PLANKS]: { top: [0.7, 0.55, 0.35], bottom: [0.6, 0.45, 0.25], side: [0.65, 0.5, 0.3] },
+  [B.SAND]: { top: [0.85, 0.8, 0.6], bottom: [0.75, 0.7, 0.5], side: [0.85, 0.8, 0.6] },
+  [B.WATER]: { top: [0.2, 0.4, 0.8, 0.6], bottom: [0.15, 0.35, 0.7, 0.5], side: [0.18, 0.38, 0.75, 0.5] },
+  [B.COBBLESTONE]: { top: [0.4, 0.4, 0.42], bottom: [0.35, 0.35, 0.37], side: [0.4, 0.4, 0.42] },
+  [B.BRICK]: { top: [0.7, 0.3, 0.25], bottom: [0.6, 0.25, 0.2], side: [0.65, 0.28, 0.22] },
+  [B.GOLD]: { top: [1.0, 0.85, 0.2], bottom: [0.9, 0.75, 0.1], side: [0.95, 0.8, 0.15] },
+  [B.SNOW]: { top: [1, 1, 1], bottom: [0.9, 0.9, 0.95], side: [0.95, 0.95, 1] }
+};
+
+const BLOCK_NAMES = {
+  [B.GRASS]: '草方块', [B.DIRT]: '泥土', [B.STONE]: '石头', [B.WOOD]: '原木',
+  [B.LEAVES]: '树叶', [B.PLANKS]: '木板', [B.SAND]: '沙子', [B.COBBLESTONE]: '圆石',
+  [B.BRICK]: '红砖', [B.GOLD]: '金块', [B.SNOW]: '雪块'
+};
+
+const HOTBAR_BLOCKS = [B.GRASS, B.DIRT, B.STONE, B.WOOD, B.PLANKS, B.COBBLESTONE, B.BRICK];
+
+// ============ 噪声函数 ============
+function hash(x, y) {
+  let h = (x * 374761393 + y * 668265263) | 0;
+  h = ((h ^ (h >> 13)) * 1274126177) | 0;
+  return ((h ^ (h >> 16)) & 0x7fffffff) / 0x7fffffff;
+}
+
+function smoothNoise(x, y) {
+  const ix = Math.floor(x), iy = Math.floor(y);
+  const fx = x - ix, fy = y - iy;
+  const sx = fx * fx * (3 - 2 * fx);
+  const sy = fy * fy * (3 - 2 * fy);
+  const v00 = hash(ix, iy), v10 = hash(ix + 1, iy);
+  const v01 = hash(ix, iy + 1), v11 = hash(ix + 1, iy + 1);
+  return v00 + (v10 - v00) * sx + (v01 - v00) * sy + (v11 - v10 - v01 + v00) * sx * sy;
+}
+
+function fbm(x, y, oct = 3) {
+  let v = 0, a = 1, f = 1, m = 0;
+  for (let i = 0; i < oct; i++) { v += a * smoothNoise(x * f, y * f); m += a; a *= 0.5; f *= 2; }
+  return v / m;
+}
+
+// ============ 世界操作 ============
+let worldData;
+let treePositions = [];
+
+function idx(x, y, z) { return x + z * WORLD_X + y * WORLD_X * WORLD_Z; }
+
+function getBlock(x, y, z) {
+  if (x < 0 || x >= WORLD_X || y < 0 || y >= WORLD_Y || z < 0 || z >= WORLD_Z) return B.AIR;
+  return worldData[idx(x, y, z)];
+}
+
+function setBlock(x, y, z, type) {
+  if (x < 0 || x >= WORLD_X || y < 0 || y >= WORLD_Y || z < 0 || z >= WORLD_Z) return;
+  worldData[idx(x, y, z)] = type;
+  const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE);
+  dirtyChunks.add(`${cx},${cz}`);
+  // Also mark adjacent chunks that share a face
+  if (x % CHUNK_SIZE === 0 && cx > 0) dirtyChunks.add(`${cx-1},${cz}`);
+  if (x % CHUNK_SIZE === CHUNK_SIZE - 1 && cx < Math.floor(WORLD_X/CHUNK_SIZE)) dirtyChunks.add(`${cx+1},${cz}`);
+  if (z % CHUNK_SIZE === 0 && cz > 0) dirtyChunks.add(`${cx},${cz-1}`);
+  if (z % CHUNK_SIZE === CHUNK_SIZE - 1 && cz < Math.floor(WORLD_Z/CHUNK_SIZE)) dirtyChunks.add(`${cx},${cz+1}`);
+}
+
+function isSolid(block) {
+  return block !== B.AIR && block !== B.WATER;
+}
+
+function isTransparent(block) {
+  return block === B.AIR || block === B.LEAVES || block === B.WATER;
+}
+
+function isWater(block) {
+  return block === B.WATER;
+}
+
+// ============ 世界生成 ============
+function generateWorld(seed) {
+  worldData = new Uint8Array(WORLD_X * WORLD_Y * WORLD_Z);
+  treePositions = [];
+  const s = seed || Math.random() * 10000;
+
+  // 地形
+  for (let x = 0; x < WORLD_X; x++) {
+    for (let z = 0; z < WORLD_Z; z++) {
+      const h = Math.floor(fbm((x + s) / 22, (z + s) / 22) * 7 + 7);
+      const isBeach = h < WATER_LEVEL + 1 && fbm((x + s) / 8, (z + s) / 8) < 0.45;
+
+      for (let y = 0; y <= h && y < WORLD_Y; y++) {
+        let type;
+        if (y === h) {
+          type = isBeach ? B.SAND : B.GRASS;
+        } else if (y > h - 3) {
+          type = isBeach ? B.SAND : B.DIRT;
+        } else {
+          type = B.STONE;
+        }
+        setBlock(x, y, z, type);
+      }
+
+      // 水
+      for (let y = h + 1; y <= WATER_LEVEL; y++) {
+        if (y < WORLD_Y) setBlock(x, y, z, B.WATER);
+      }
+    }
+  }
+
+  // 树
+  for (let i = 0; i < 25; i++) {
+    const tx = 4 + Math.floor(Math.random() * (WORLD_X - 8));
+    const tz = 4 + Math.floor(Math.random() * (WORLD_Z - 8));
+    // 从下往上找草方块
+    for (let y = WORLD_Y - 1; y >= 0; y--) {
+      const b = getBlock(tx, y, tz);
+      if (b === B.GRASS && y >= WATER_LEVEL + 1) {
+        placeTree(tx, y + 1, tz);
+        break;
+      }
+      if (isSolid(b) && b !== B.LEAVES) break;
+    }
+  }
+
+  // 花（装饰用小草块 — 我们用草方块的顶层高草效果，通过树叶替代）
+  // 花和小装饰用微型树叶块表示
+  for (let i = 0; i < 40; i++) {
+    const fx = 2 + Math.floor(Math.random() * (WORLD_X - 4));
+    const fz = 2 + Math.floor(Math.random() * (WORLD_Z - 4));
+    for (let y = WORLD_Y - 1; y >= 0; y--) {
+      const b = getBlock(fx, y, fz);
+      if (b === B.GRASS && y >= WATER_LEVEL + 1) {
+        // 放一片草（用树叶装饰）
+        if (getBlock(fx, y + 1, fz) === B.AIR && Math.random() < 0.3) {
+          setBlock(fx, y + 1, fz, B.LEAVES);
+        }
+        break;
+      }
+      if (isSolid(b)) break;
+    }
+  }
+
+  // 平坦生成区域（在中心清理出一片平地）
+  const cx = Math.floor(WORLD_X / 2), cz = Math.floor(WORLD_Z / 2);
+  for (let x = cx - 3; x <= cx + 3; x++) {
+    for (let z = cz - 3; z <= cz + 3; z++) {
+      for (let y = WORLD_Y - 1; y >= 0; y--) {
+        const b = getBlock(x, y, z);
+        if (b !== B.AIR && b !== B.WATER) {
+          // 清除上面的杂物
+          if (b === B.LEAVES) {
+            setBlock(x, y, z, B.AIR);
+            continue;
+          }
+          // 确保草方块在顶层
+          if (getBlock(x, y + 1, z) === B.AIR) {
+            setBlock(x, y, z, B.GRASS);
+          }
+          break;
+        }
+      }
+    }
+  }
+
+  // 清除生成区树木
+  for (let x = cx - 4; x <= cx + 4; x++) {
+    for (let z = cz - 4; z <= cz + 4; z++) {
+      for (let y = 0; y < WORLD_Y; y++) {
+        const b = getBlock(x, y, z);
+        if (b === B.WOOD || b === B.LEAVES) setBlock(x, y, z, B.AIR);
+      }
+    }
+  }
+
+  rebuildAllChunks();
+}
+
+function placeTree(x, y, z) {
+  const trunkHeight = 4 + Math.floor(Math.random() * 2);
+  // 树干
+  for (let i = 0; i < trunkHeight; i++) {
+    if (y + i < WORLD_Y) setBlock(x, y + i, z, B.WOOD);
+  }
+  // 树叶（顶部 + 周围）
+  const leafStart = trunkHeight - 2;
+  for (let i = leafStart; i <= trunkHeight; i++) {
+    const radius = i === trunkHeight ? 1 : 2;
+    for (let dx = -radius; dx <= radius; dx++) {
+      for (let dz = -radius; dz <= radius; dz++) {
+        if (dx === 0 && dz === 0 && i < trunkHeight) continue;
+        if (Math.abs(dx) === radius && Math.abs(dz) === radius && Math.random() < 0.4) continue;
+        const lx = x + dx, lz = z + dz, ly = y + i;
+        if (lx >= 0 && lx < WORLD_X && lz >= 0 && lz < WORLD_Z && ly >= 0 && ly < WORLD_Y) {
+          if (getBlock(lx, ly, lz) === B.AIR) setBlock(lx, ly, lz, B.LEAVES);
+        }
+      }
+    }
+  }
+  treePositions.push({ x, y, z, h: trunkHeight });
+}
+
+// ============ 分块网格系统 ============
+const dirtyChunks = new Set();
+const chunkMeshes = new Map();
+const chunkGroups = new Map();
+const CHUNKS_X = Math.ceil(WORLD_X / CHUNK_SIZE);
+const CHUNKS_Z = Math.ceil(WORLD_Z / CHUNK_SIZE);
+
+function rebuildAllChunks() {
+  for (let cx = 0; cx < CHUNKS_X; cx++) {
+    for (let cz = 0; cz < CHUNKS_Z; cz++) {
+      dirtyChunks.add(`${cx},${cz}`);
+    }
+  }
+}
+
+const FACE_VERTICES = {
+  top:    { normal: [0,1,0], quad: [[0,1,0],[1,1,0],[1,1,1],[0,1,1]] },
+  bottom: { normal: [0,-1,0], quad: [[0,0,0],[1,0,0],[1,0,1],[0,0,1]] },
+  front: { normal: [0,0,1], quad: [[0,0,1],[1,0,1],[1,1,1],[0,1,1]] },
+  back:  { normal: [0,0,-1], quad: [[0,0,0],[1,0,0],[1,1,0],[0,1,0]] },
+  right: { normal: [1,0,0], quad: [[1,0,0],[1,0,1],[1,1,1],[1,1,0]] },
+  left:  { normal: [-1,0,0], quad: [[0,0,0],[0,0,1],[0,1,1],[0,1,0]] }
+};
+
+const FACE_NAMES = ['top', 'bottom', 'front', 'back', 'right', 'left'];
+const FACE_DIRS = [
+  { dx:0, dy:1, dz:0 }, { dx:0, dy:-1, dz:0 },
+  { dx:0, dy:0, dz:1 }, { dx:0, dy:0, dz:-1 },
+  { dx:1, dy:0, dz:0 }, { dx:-1, dy:0, dz:0 }
+];
+
+function buildChunk(cx, cz) {
+  const sx = cx * CHUNK_SIZE, sz = cz * CHUNK_SIZE;
+  const ex = Math.min(sx + CHUNK_SIZE, WORLD_X);
+  const ez = Math.min(sz + CHUNK_SIZE, WORLD_Z);
+
+  const positions = [], normals = [], colors = [];
+
+  for (let x = sx; x < ex; x++) {
+    for (let z = sz; z < ez; z++) {
+      for (let y = 0; y < WORLD_Y; y++) {
+        const block = getBlock(x, y, z);
+        if (block === B.AIR || block === B.WATER) continue;
+
+        for (let f = 0; f < 6; f++) {
+          const dir = FACE_DIRS[f];
+          const nx = x + dir.dx, ny = y + dir.dy, nz = z + dir.dz;
+
+          // 检查是否需要渲染这个面
+          let visible = false;
+          if (nx < 0 || nx >= WORLD_X || ny < 0 || ny >= WORLD_Y || nz < 0 || nz >= WORLD_Z) {
+            visible = true;
+          } else {
+            const nb = getBlock(nx, ny, nz);
+            if (nb === B.AIR) visible = true;
+            else if (nb === B.WATER) visible = true;
+            else if (block === B.LEAVES && nb !== B.LEAVES && nb !== B.WOOD) visible = true;
+          }
+          if (!visible) continue;
+
+          const face = FACE_VERTICES[FACE_NAMES[f]];
+          const n = face.normal;
+          const colorsForBlock = BLOCK_COLORS[block];
+          const isSideFace = FACE_NAMES[f] !== 'top' && FACE_NAMES[f] !== 'bottom';
+
+          let color;
+          if (FACE_NAMES[f] === 'top') color = colorsForBlock.top;
+          else if (FACE_NAMES[f] === 'bottom') color = colorsForBlock.bottom;
+          else color = colorsForBlock.side;
+
+          const quad = face.quad;
+          // Triangle 1: v0, v1, v2
+          for (let vi of [0, 1, 2]) {
+            const v = quad[vi];
+            positions.push(x + v[0], y + v[1], z + v[2]);
+            normals.push(n[0], n[1], n[2]);
+            colors.push(color[0], color[1], color[2]);
+          }
+          // Triangle 2: v0, v2, v3
+          for (let vi of [0, 2, 3]) {
+            const v = quad[vi];
+            positions.push(x + v[0], y + v[1], z + v[2]);
+            normals.push(n[0], n[1], n[2]);
+            colors.push(color[0], color[1], color[2]);
+          }
+        }
+      }
+    }
+  }
+
+  if (positions.length === 0) return null;
+
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geom.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geom.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+
+  const mat = new THREE.MeshLambertMaterial({
+    vertexColors: true,
+    flatShading: true
+  });
+
+  const mesh = new THREE.Mesh(geom, mat);
+  mesh.position.set(0, 0, 0);
+  return mesh;
+}
+
+function buildWaterMesh() {
+  const positions = [], normals = [], colors = [];
+  const waterColor = [0.2, 0.4, 0.8];
+
+  for (let x = 0; x < WORLD_X; x++) {
+    for (let z = 0; z < WORLD_Z; z++) {
+      const b = getBlock(x, WATER_LEVEL, z);
+      if (b !== B.WATER) continue;
+      // Upper face only for water (top)
+      const topY = WATER_LEVEL + 1;
+      // Only show water surface if block above is air
+      if (getBlock(x, topY, z) !== B.AIR && getBlock(x, topY, z) !== B.WATER) continue;
+
+      // Water top face
+      const n = [0, 1, 0];
+      const quad = [[0, WATER_LEVEL+0.4, 0], [1, WATER_LEVEL+0.4, 0], [1, WATER_LEVEL+0.4, 1], [0, WATER_LEVEL+0.4, 1]];
+      const c = [waterColor[0], waterColor[1], waterColor[2]];
+      for (let vi of [0, 1, 2]) {
+        const v = quad[vi];
+        positions.push(x + v[0], v[1], z + v[2]);
+        normals.push(n[0], n[1], n[2]);
+        colors.push(c[0], c[1], c[2]);
+      }
+      for (let vi of [0, 2, 3]) {
+        const v = quad[vi];
+        positions.push(x + v[0], v[1], z + v[2]);
+        normals.push(n[0], n[1], n[2]);
+        colors.push(c[0], c[1], c[2]);
+      }
+    }
+  }
+
+  if (positions.length === 0) return null;
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geom.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geom.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+
+  const mat = new THREE.MeshLambertMaterial({
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.5,
+    flatShading: true
+  });
+  const mesh = new THREE.Mesh(geom, mat);
+  mesh.position.set(0, 0, 0);
+  return mesh;
+}
+
+// ============ Three.js 场景 ============
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0x87CEEB, 30, 60);
+
+const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 100);
+camera.position.set(WORLD_X / 2, 15, WORLD_Z / 2 + 5);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+document.body.prepend(renderer.domElement);
+
+const controls = new PointerLockControls(camera, document.body);
+
+// 光照
+const ambientLight = new THREE.AmbientLight(0x404060, 0.4);
+scene.add(ambientLight);
+
+const sunLight = new THREE.DirectionalLight(0xFFEECC, 1.2);
+sunLight.position.set(50, 60, 30);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.width = 1024;
+sunLight.shadow.mapSize.height = 1024;
+sunLight.shadow.camera.near = 0.1;
+sunLight.shadow.camera.far = 120;
+sunLight.shadow.camera.left = -30;
+sunLight.shadow.camera.right = 30;
+sunLight.shadow.camera.top = 30;
+sunLight.shadow.camera.bottom = -30;
+scene.add(sunLight);
+
+const hemiLight = new THREE.HemisphereLight(0x87CEEB, 0x362d24, 0.6);
+scene.add(hemiLight);
+
+// 地面辅助光
+const fillLight = new THREE.DirectionalLight(0x4488FF, 0.3);
+fillLight.position.set(-30, 20, -20);
+scene.add(fillLight);
+
+// 高亮方块指示器
+const highlightGeo = new THREE.BoxGeometry(1.01, 1.01, 1.01);
+const highlightMat = new THREE.MeshBasicMaterial({
+  color: 0xffffff,
+  wireframe: true,
+  transparent: true,
+  opacity: 0.6
+});
+const highlightMesh = new THREE.Mesh(highlightGeo, highlightMat);
+scene.add(highlightMesh);
+highlightMesh.visible = false;
+
+// ============ 玩家状态 ============
+const player = {
+  height: 1.6,
+  health: 20,
+  maxHealth: 20,
+  hunger: 20,
+  maxHunger: 20,
+  selectedSlot: 0,
+  velocity: new THREE.Vector3(0, 0, 0),
+  onGround: false,
+  jumpCooldown: 0,
+  tickCounter: 0,
+  hurtCooldown: 0,
+  isDead: false
+};
+
+// ============ 输入 ============
+const keys = {};
+
+document.addEventListener('keydown', (e) => {
+  keys[e.code] = true;
+  // 数字键 1-7 切换物品栏
+  const num = parseInt(e.key);
+  if (num >= 1 && num <= HOTBAR_BLOCKS.length) {
+    player.selectedSlot = num - 1;
+    updateHotbar();
+  }
+});
+document.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+let isPointerLocked = false;
+document.addEventListener('pointerlockchange', () => {
+  isPointerLocked = document.pointerLockElement === document.body;
+});
+
+// ============ 物理 ============
+function isColliding(x, y, z) {
+  // Player is 0.6 wide, 1.8 tall, centered on x,z
+  const r = 0.3;
+  const hw = r, hd = r;
+  // Check 8 corners of player bounding box
+  const checkPoints = [
+    [x - hw, y, z - hd], [x + hw, y, z - hd],
+    [x - hw, y, z + hd], [x + hw, y, z + hd],
+    [x - hw, y + 1.7, z - hd], [x + hw, y + 1.7, z - hd],
+    [x - hw, y + 1.7, z + hd], [x + hw, y + 1.7, z + hd],
+    [x - hw, y + 0.85, z - hd], [x + hw, y + 0.85, z - hd],
+    [x - hw, y + 0.85, z + hd], [x + hw, y + 0.85, z + hd]
+  ];
+  for (const [px, py, pz] of checkPoints) {
+    const bx = Math.floor(px), by = Math.floor(py), bz = Math.floor(pz);
+    if (isSolid(getBlock(bx, by, bz))) return true;
+  }
+  return false;
+}
+
+function updatePlayer(dt) {
+  if (player.isDead) return;
+
+  const speed = 4.5;
+  const gravity = 20;
+  const jumpForce = 7.5;
+  const friction = 0.85;
+
+  dt = Math.min(dt, 0.05); // Cap delta time
+
+  // Get camera direction
+  const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+  forward.y = 0;
+  forward.normalize();
+  const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+  right.y = 0;
+  right.normalize();
+
+  // Movement input
+  const moveDir = new THREE.Vector3(0, 0, 0);
+  if (keys['KeyW']) moveDir.add(forward);
+  if (keys['KeyS']) moveDir.sub(forward);
+  if (keys['KeyA']) moveDir.sub(right);
+  if (keys['KeyD']) moveDir.add(right);
+
+  if (moveDir.length() > 0) {
+    moveDir.normalize();
+    moveDir.multiplyScalar(speed * dt);
+  }
+
+  // Apply horizontal movement
+  player.velocity.x *= friction;
+  player.velocity.z *= friction;
+  player.velocity.x += moveDir.x * 0.3;
+  player.velocity.z += moveDir.z * 0.3;
+
+  // Clamp horizontal speed
+  const hSpeed = Math.sqrt(player.velocity.x ** 2 + player.velocity.z ** 2);
+  if (hSpeed > speed * 0.8) {
+    const scale = (speed * 0.8) / hSpeed;
+    player.velocity.x *= scale;
+    player.velocity.z *= scale;
+  }
+
+  // Gravity
+  player.velocity.y -= gravity * dt;
+
+  // Jump
+  if (keys['Space'] && player.onGround && player.jumpCooldown <= 0) {
+    player.velocity.y = jumpForce;
+    player.onGround = false;
+    player.jumpCooldown = 0.1;
+  }
+  player.jumpCooldown -= dt;
+
+  // Crouch
+  const playerHeight = keys['ShiftLeft'] || keys['ShiftRight'] ? 1.2 : 1.7;
+
+  // Move X
+  const newX = camera.position.x + player.velocity.x * dt;
+  if (!isColliding(newX, camera.position.y, camera.position.z)) {
+    camera.position.x = newX;
+  } else {
+    player.velocity.x = 0;
+  }
+
+  // Move Z
+  const newZ = camera.position.z + player.velocity.z * dt;
+  if (!isColliding(camera.position.x, camera.position.y, newZ)) {
+    camera.position.z = newZ;
+  } else {
+    player.velocity.z = 0;
+  }
+
+  // Move Y
+  const newY = camera.position.y + player.velocity.y * dt;
+  const wasOnGround = player.onGround;
+  if (!isColliding(camera.position.x, newY, camera.position.z)) {
+    camera.position.y = newY;
+    player.onGround = false;
+  } else {
+    if (player.velocity.y < 0) {
+      player.onGround = true;
+      // Fall damage
+      const fallSpeed = -player.velocity.y;
+      if (fallSpeed > 8 && !wasOnGround) {
+        const damage = Math.floor((fallSpeed - 8) * 1.5);
+        if (damage > 0) damagePlayer(damage);
+      }
+    }
+    player.velocity.y = 0;
+  }
+
+  // Keep player in world bounds
+  camera.position.x = Math.max(0.5, Math.min(WORLD_X - 0.5, camera.position.x));
+  camera.position.y = Math.max(WATER_LEVEL + 0.5, camera.position.y);
+  camera.position.z = Math.max(0.5, Math.min(WORLD_Z - 0.5, camera.position.z));
+
+  // Water check
+  const headBlock = getBlock(Math.floor(camera.position.x), Math.floor(camera.position.y + 0.5), Math.floor(camera.position.z));
+  const bodyBlock = getBlock(Math.floor(camera.position.x), Math.floor(camera.position.y - 0.5), Math.floor(camera.position.z));
+  if (headBlock === B.WATER || bodyBlock === B.WATER) {
+    // Drowning / slow movement
+    player.velocity.y -= 5 * dt; // Float up slower
+    if (player.tickCounter % 40 === 0) {
+      damagePlayer(1);
+    }
+  }
+
+  // Hunger decrease over time  
+  if (player.tickCounter % 120 === 0 && !player.isDead) {
+    if (player.hunger > 0) {
+      player.hunger = Math.max(0, player.hunger - 0.5);
+      updateHealthBars();
+    }
+  }
+
+  // Health regen (only when hunger > 50%)
+  if (player.tickCounter % 60 === 0 && player.hunger > 10 && player.health < player.maxHealth && !player.isDead) {
+    player.health = Math.min(player.maxHealth, player.health + 0.5);
+    updateHealthBars();
+  }
+
+  // Starvation damage
+  if (player.tickCounter % 60 === 0 && player.hunger <= 0 && !player.isDead) {
+    damagePlayer(1);
+  }
+
+  // Hurt cooldown
+  if (player.hurtCooldown > 0) player.hurtCooldown -= dt;
+
+  player.tickCounter++;
+
+  // Update food/hunger from block breaking (simulated calorie burn)
+  if (keys['ShiftLeft'] || keys['ShiftRight']) {
+    camera.position.y = Math.max(WATER_LEVEL + 0.5, Math.floor(camera.position.y) + 0.2);
+  }
+
+  // Check death
+  if (player.health <= 0 && !player.isDead) {
+    player.isDead = true;
+    showDeathScreen();
+  }
+}
+
+// ============ 游戏损伤系统 ============
+function damagePlayer(amount) {
+  if (player.hurtCooldown > 0 || player.isDead) return;
+  player.health = Math.max(0, player.health - amount);
+  player.hurtCooldown = 0.5;
+  updateHealthBars();
+
+  // Hurt visual effect
+  document.getElementById('hud').style.border = '3px solid rgba(255,0,0,0.5)';
+  setTimeout(() => {
+    document.getElementById('hud').style.border = 'none';
+  }, 200);
+
+  if (player.health <= 0) {
+    player.isDead = true;
+    showDeathScreen();
+  }
+}
+
+function updateHealthBars() {
+  const hp = (player.health / player.maxHealth) * 100;
+  const hg = (player.hunger / player.maxHunger) * 100;
+  document.getElementById('healthFill').style.width = hp + '%';
+  document.getElementById('hungerFill').style.width = hg + '%';
+
+  // Flash red if low health
+  const healthBar = document.getElementById('healthFill');
+  if (player.health <= 4) {
+    healthBar.style.background = player.tickCounter % 20 < 10
+      ? 'linear-gradient(90deg,#ff0000,#ff4444)'
+      : 'linear-gradient(90deg,#e74c3c,#ff6b6b)';
+  } else {
+    healthBar.style.background = 'linear-gradient(90deg,#e74c3c,#ff6b6b)';
+  }
+}
+
+function healPlayer(amount) {
+  if (player.isDead) return;
+  player.health = Math.min(player.maxHealth, player.health + amount);
+  updateHealthBars();
+}
+
+// ============ 物品栏 ============
+function initHotbar() {
+  const hotbar = document.getElementById('hotbar');
+  HOTBAR_BLOCKS.forEach((blockType, i) => {
+    const slot = document.createElement('div');
+    slot.className = 'hotbar-slot';
+    if (i === 0) slot.classList.add('active');
+
+    const num = document.createElement('span');
+    num.className = 'slot-num';
+    num.textContent = i + 1;
+    slot.appendChild(num);
+
+    const preview = document.createElement('div');
+    preview.className = 'block-preview';
+    const c = BLOCK_COLORS[blockType];
+    preview.style.background = `rgb(${c.top[0]*255|0},${c.top[1]*255|0},${c.top[2]*255|0})`;
+    preview.style.boxShadow = 'inset 0 0 0 1px rgba(255,255,255,0.2)';
+    slot.appendChild(preview);
+
+    const name = document.createElement('span');
+    name.textContent = BLOCK_NAMES[blockType] || '';
+    slot.appendChild(name);
+
+    hotbar.appendChild(slot);
+  });
+}
+
+function updateHotbar() {
+  const slots = document.querySelectorAll('.hotbar-slot');
+  slots.forEach((s, i) => {
+    s.classList.toggle('active', i === player.selectedSlot);
+  });
+}
+
+// ============ 方块交互 ============
+let isMouseDown = false;
+let mouseButton = -1;
+let breakProgress = 0;
+let breakTarget = null;
+
+function getLookAtBlock() {
+  const raycaster = new THREE.Raycaster();
+  raycaster.setFromCamera({ x: 0, y: 0 }, camera);
+  raycaster.far = REACH;
+
+  // Raycast against all block positions (check along the ray)
+  const dir = raycaster.ray.direction;
+  const origin = raycaster.ray.origin;
+
+  for (let d = 0; d < REACH * 2; d += 0.1) {
+    const px = origin.x + dir.x * d;
+    const py = origin.y + dir.y * d;
+    const pz = origin.z + dir.z * d;
+    const bx = Math.floor(px), by = Math.floor(py), bz = Math.floor(pz);
+    if (bx < 0 || bx >= WORLD_X || by < 0 || by >= WORLD_Y || bz < 0 || bz >= WORLD_Z) continue;
+    if (by < 0) continue;
+    const block = getBlock(bx, by, bz);
+    if (block !== B.AIR && block !== B.WATER) {
+      // Calculate the face hit
+      const hitX = px - bx - 0.5;
+      const hitY = py - by - 0.5;
+      const hitZ = pz - bz - 0.5;
+      const absX = Math.abs(hitX), absY = Math.abs(hitY), absZ = Math.abs(hitZ);
+
+      let face = '';
+      if (absX >= absY && absX >= absZ) {
+        face = hitX > 0 ? 'right' : 'left';
+      } else if (absY >= absX && absY >= absZ) {
+        face = hitY > 0 ? 'top' : 'bottom';
+      } else {
+        face = hitZ > 0 ? 'front' : 'back';
+      }
+
+      return { x: bx, y: by, z: bz, face, block };
+    }
+  }
+  return null;
+}
+
+function getPlacePosition(hit) {
+  if (!hit) return null;
+  const dirs = { top: [0,1,0], bottom: [0,-1,0], front: [0,0,1], back: [0,0,-1], right: [1,0,0], left: [-1,0,0] };
+  const d = dirs[hit.face];
+  if (!d) return null;
+  return { x: hit.x + d[0], y: hit.y + d[1], z: hit.z + d[2] };
+}
+
+function breakBlock(target) {
+  if (!target) return;
+  const b = getBlock(target.x, target.y, target.z);
+  if (b === B.AIR || b === B.WATER) return;
+
+  // Drop the block as food (heal/hunger - simplified)
+  if (b === B.GRASS || b === B.DIRT || b === B.STONE || b === B.COBBLESTONE) {
+    // Gives a small hunger boost when "mining" stone
+  }
+
+  setBlock(target.x, target.y, target.z, B.AIR);
+
+  // Play a camera shake effect
+  shakeCamera(0.05);
+
+  // Small hunger drain for mining
+  if (player.hunger > 0) {
+    player.hunger = Math.max(0, player.hunger - 0.1);
+    updateHealthBars();
+  }
+}
+
+function placeBlock(target) {
+  const pos = getPlacePosition(target);
+  if (!pos) return;
+
+  // Don't place blocks where player is standing
+  const pPos = camera.position;
+  const dist = Math.sqrt((pos.x + 0.5 - pPos.x) ** 2 + (pos.y + 0.5 - pPos.y) ** 2 + (pos.z + 0.5 - pPos.z) ** 2);
+  if (dist < 0.6) return;
+
+  const blockType = HOTBAR_BLOCKS[player.selectedSlot];
+  if (blockType === undefined) return;
+
+  // Check if position is free
+  const existing = getBlock(pos.x, pos.y, pos.z);
+  if (existing !== B.AIR && existing !== B.WATER) return;
+
+  setBlock(pos.x, pos.y, pos.z, blockType);
+
+  // Small hunger drain
+  if (player.hunger > 0) {
+    player.hunger = Math.max(0, player.hunger - 0.05);
+    updateHealthBars();
+  }
+}
+
+let cameraShake = 0;
+
+function shakeCamera(amount) {
+  cameraShake = Math.max(cameraShake, amount);
+}
+
+// ============ 鼠标事件 ============
+document.addEventListener('mousedown', (e) => {
+  if (!isPointerLocked || player.isDead) return;
+  isMouseDown = true;
+  mouseButton = e.button;
+  if (e.button === 0) {
+    // Left click - break
+    const target = getLookAtBlock();
+    if (target) {
+      breakBlock(target);
+    }
+  } else if (e.button === 2) {
+    // Right click - place
+    const target = getLookAtBlock();
+    if (target) {
+      placeBlock(target);
+    }
+  }
+});
+
+document.addEventListener('mouseup', () => {
+  isMouseDown = false;
+  mouseButton = -1;
+  breakProgress = 0;
+  breakTarget = null;
+});
+
+document.addEventListener('contextmenu', (e) => e.preventDefault());
+
+// 滚轮切换物品
+document.addEventListener('wheel', (e) => {
+  if (!isPointerLocked) return;
+  const delta = e.deltaY > 0 ? 1 : -1;
+  player.selectedSlot = (player.selectedSlot + delta + HOTBAR_BLOCKS.length) % HOTBAR_BLOCKS.length;
+  updateHotbar();
+});
+
+// ============ 死亡 & 重生 ============
+function showDeathScreen() {
+  controls.unlock();
+  document.getElementById('deathScreen').style.display = 'flex';
+}
+
+document.getElementById('respawnBtn').addEventListener('click', () => {
+  respawn();
+});
+
+function respawn() {
+  player.isDead = false;
+  player.health = player.maxHealth;
+  player.hunger = player.maxHunger;
+  player.velocity.set(0, 0, 0);
+  player.onGround = false;
+  player.hurtCooldown = 1;
+  player.tickCounter = 0;
+
+  // Spawn at center
+  const cx = Math.floor(WORLD_X / 2);
+  const cz = Math.floor(WORLD_Z / 2);
+  camera.position.set(cx + 0.5, 12, cz + 0.5);
+  camera.position.y = 12;
+
+  // Fall to ground
+  for (let y = 11; y >= WATER_LEVEL + 1; y--) {
+    const b = getBlock(cx, y, cz);
+    if (b !== B.AIR) {
+      camera.position.y = y + 1.5;
+      break;
+    }
+  }
+
+  updateHealthBars();
+  document.getElementById('deathScreen').style.display = 'none';
+  controls.lock();
+}
+
+// ============ 天空盒 & 时间 ============
+let timeOfDay = 0.5; // 0-1, 0.5 = noon
+let dayLength = 120; // seconds for full day
+
+function updateSky(dt) {
+  timeOfDay += dt / dayLength;
+  if (timeOfDay > 1) timeOfDay -= 1;
+
+  const t = timeOfDay;
+  // Sky color blend
+  let skyColor, fogColor, sunIntensity, sunColor;
+
+  if (t > 0.25 && t < 0.75) {
+    // Day: 0.25=dawn, 0.5=noon, 0.75=dusk
+    const dayFactor = t < 0.5
+      ? (t - 0.25) / 0.25  // Dawn to noon
+      : (0.75 - t) / 0.25; // Noon to dusk
+
+    skyColor = new THREE.Color(0x87CEEB);
+    fogColor = new THREE.Color(0x87CEEB);
+    sunIntensity = 1.0;
+    sunColor = new THREE.Color(0xFFEECC);
+  } else {
+    // Night: 0.75-1.0, 0.0-0.25
+    const isNight = t > 0.75;
+    const nightFactor = isNight
+      ? (t - 0.75) / 0.25
+      : (0.25 - t) / 0.25;
+
+    skyColor = new THREE.Color(0x0a0a2e).lerp(new THREE.Color(0x1a1a4e), 1 - nightFactor);
+    fogColor = new THREE.Color(0x0a0a1e).lerp(new THREE.Color(0x1a1a4e), 1 - nightFactor);
+    sunIntensity = Math.max(0, 0.2 - nightFactor * 0.2);
+    sunColor = new THREE.Color(0x8888CC);
+  }
+
+  scene.background = skyColor;
+  scene.fog.color = fogColor;
+
+  // Update sun position
+  const angle = t * Math.PI * 2 - Math.PI / 2;
+  sunLight.position.set(
+    Math.cos(angle) * 60,
+    Math.sin(angle) * 60 + 10,
+    30
+  );
+  sunLight.intensity = Math.max(0.1, sunIntensity * 1.2);
+  sunLight.color.copy(sunColor);
+
+  // Ambient light
+  ambientLight.intensity = 0.15 + sunIntensity * 0.35;
+  ambientLight.color.setHSL(0.6, 0.3, 0.3 + sunIntensity * 0.3);
+}
+
+// ============ 提示文字 ============
+let infoTextTimeout = null;
+
+function showInfo(text) {
+  const el = document.getElementById('infoText');
+  el.textContent = text;
+  el.style.opacity = '1';
+  clearTimeout(infoTextTimeout);
+  infoTextTimeout = setTimeout(() => {
+    el.style.opacity = '0';
+  }, 2000);
+}
+
+// ============ 框架更新 ============
+function rebuildDirtyChunks() {
+  const sceneGroup = scene.getObjectByName('worldGroup');
+  if (!sceneGroup) return;
+
+  if (dirtyChunks.size === 0) return;
+
+  for (const key of dirtyChunks) {
+    const [cx, cz] = key.split(',').map(Number);
+
+    // Remove old mesh
+    const oldMesh = chunkMeshes.get(key);
+    if (oldMesh) {
+      sceneGroup.remove(oldMesh);
+      oldMesh.geometry.dispose();
+    }
+
+    // Build new mesh
+    const mesh = buildChunk(cx, cz);
+    if (mesh) {
+      sceneGroup.add(mesh);
+      chunkMeshes.set(key, mesh);
+    } else {
+      chunkMeshes.delete(key);
+    }
+  }
+
+  // Rebuild water
+  const oldWater = sceneGroup.getObjectByName('waterMesh');
+  if (oldWater) {
+    sceneGroup.remove(oldWater);
+    oldWater.geometry.dispose();
+  }
+  const waterMesh = buildWaterMesh();
+  if (waterMesh) {
+    waterMesh.name = 'waterMesh';
+    sceneGroup.add(waterMesh);
+  }
+
+  dirtyChunks.clear();
+}
+
+// ============ 主循环 ============
+let lastTime = performance.now();
+let running = false;
+
+function animate() {
+  if (!running) return;
+  requestAnimationFrame(animate);
+
+  const now = performance.now();
+  let dt = (now - lastTime) / 1000;
+  lastTime = now;
+
+  if (dt > 0.1) dt = 0.1; // Prevent huge jumps
+
+  if (isPointerLocked && !player.isDead) {
+    updatePlayer(dt);
+    updateSky(dt);
+
+    // Hold to mine (left click hold)
+    if (isMouseDown && mouseButton === 0) {
+      const target = getLookAtBlock();
+      if (target && breakTarget &&
+          target.x === breakTarget.x &&
+          target.y === breakTarget.y &&
+          target.z === breakTarget.z) {
+        breakProgress += dt;
+        if (breakProgress > 0.5) {
+          breakBlock(target);
+          breakProgress = 0;
+        }
+      } else {
+        breakTarget = target;
+        breakProgress = 0;
+      }
+    }
+
+    // Camera shake
+    if (cameraShake > 0) {
+      camera.position.x += (Math.random() - 0.5) * cameraShake * 0.5;
+      camera.position.y += (Math.random() - 0.5) * cameraShake * 0.5;
+      cameraShake *= 0.9;
+      if (cameraShake < 0.001) cameraShake = 0;
+    }
+
+    // Highlight target block
+    const target = getLookAtBlock();
+    if (target) {
+      highlightMesh.position.set(target.x + 0.5, target.y + 0.5, target.z + 0.5);
+      highlightMesh.visible = true;
+    } else {
+      highlightMesh.visible = false;
+    }
+
+    // Rebuild modified chunks
+    rebuildDirtyChunks();
+  }
+
+  renderer.render(scene, camera);
+}
+
+// ============ 初始化 ============
+function initGame() {
+  // Generate world
+  generateWorld();
+
+  // Create world group
+  const worldGroup = new THREE.Group();
+  worldGroup.name = 'worldGroup';
+  scene.add(worldGroup);
+
+  // Build all chunks
+  for (let cx = 0; cx < CHUNKS_X; cx++) {
+    for (let cz = 0; cz < CHUNKS_Z; cz++) {
+      const mesh = buildChunk(cx, cz);
+      if (mesh) {
+        worldGroup.add(mesh);
+        chunkMeshes.set(`${cx},${cz}`, mesh);
+      }
+    }
+  }
+
+  // Water mesh
+  const waterMesh = buildWaterMesh();
+  if (waterMesh) {
+    waterMesh.name = 'waterMesh';
+    worldGroup.add(waterMesh);
+  }
+
+  // Place player at center
+  const cx = Math.floor(WORLD_X / 2);
+  const cz = Math.floor(WORLD_Z / 2);
+  camera.position.set(cx + 0.5, 12, cz + 0.5);
+
+  // Find ground level
+  for (let y = 11; y >= WATER_LEVEL; y--) {
+    const b = getBlock(cx, y, cz);
+    if (b !== B.AIR) {
+      camera.position.y = y + 1.5;
+      break;
+    }
+  }
+
+  // Init hotbar UI
+  initHotbar();
+  updateHealthBars();
+  updateHotbar();
+
+  // Start game loop
+  running = true;
+  lastTime = performance.now();
+  animate();
+}
+
+// ============ 事件绑定 ============
+document.getElementById('startBtn').addEventListener('click', () => {
+  document.getElementById('startScreen').style.display = 'none';
+  document.getElementById('hud').style.display = 'block';
+  initGame();
+  controls.lock();
+});
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// ============ 调试 ============
+console.log('🦞 生存世界加载完成！');
+console.log('操作: WASD移动 | 空格跳跃 | 鼠标环顾 | 左键破坏 | 右键放置');
+</script>
+</body>
+</html>
